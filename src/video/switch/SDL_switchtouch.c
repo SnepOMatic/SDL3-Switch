@@ -67,7 +67,7 @@ void SWITCH_PollTouch(Uint64 timestamp)
 
                 for (j = 0; j < touchStateOld.count; j++) {
                     if (touchStateOld.touches[j].finger_id == touchState.touches[i].finger_id) {
-                        found = false;
+                        found = true;
                         break;
                     }
                 }
@@ -75,7 +75,7 @@ void SWITCH_PollTouch(Uint64 timestamp)
                 if (!found) {
                     SDL_SendTouch(timestamp, id,
                                   (SDL_FingerID)touchState.touches[i].finger_id + 1,
-                                  window, false,
+                                  window, SDL_EVENT_FINGER_DOWN,
                                   (float)touchState.touches[i].x / rel_w,
                                   (float)touchState.touches[i].y / rel_h, 1);
                 }
@@ -88,7 +88,7 @@ void SWITCH_PollTouch(Uint64 timestamp)
 
             for (j = 0; j < touchState.count; j++) {
                 if (touchState.touches[j].finger_id == touchStateOld.touches[i].finger_id) {
-                    found = false;
+                    found = true;
                     /* Finger moved */
                     if (touchState.touches[j].x != touchStateOld.touches[i].x || touchState.touches[j].y != touchStateOld.touches[i].y) {
                         SDL_SendTouchMotion(timestamp, id,
@@ -106,7 +106,7 @@ void SWITCH_PollTouch(Uint64 timestamp)
                 SDL_SendTouch(timestamp, id,
                               (SDL_FingerID)touchStateOld.touches[i].finger_id + 1,
                               window,
-                              false,
+                              SDL_EVENT_FINGER_UP,
                               (float)touchStateOld.touches[i].x / rel_w,
                               (float)touchStateOld.touches[i].y / rel_h, 1);
             }
