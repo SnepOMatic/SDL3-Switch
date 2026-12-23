@@ -119,6 +119,12 @@ typedef Display *EGLNativeDisplayType;
 typedef Pixmap   EGLNativePixmapType;
 typedef Window   EGLNativeWindowType;
 
+#elif defined(__SWITCH__) || defined(NINTENDO_SWITCH)
+
+typedef void             *EGLNativeDisplayType;
+typedef khronos_uint8_t  *EGLNativePixmapType;
+typedef void             *EGLNativeWindowType;
+
 #elif defined(__unix__)
 
 typedef void             *EGLNativeDisplayType;

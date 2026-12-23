@@ -31,6 +31,7 @@
 #include "SDL_switchswkb.h"
 #include "SDL_switchtouch.h"
 #include "SDL_switchvideo.h"
+#include "SDL_switchvulkan.h"
 
 /* Currently only one window */
 static SDL_Window *switch_window = NULL;
@@ -109,6 +110,14 @@ static SDL_VideoDevice *SWITCH_CreateDevice()
     device->GL_SwapWindow = SWITCH_GLES_SwapWindow;
     device->GL_DestroyContext = SWITCH_GLES_DestroyContext;
     device->GL_DefaultProfileConfig = SWITCH_GLES_DefaultProfileConfig;
+
+#if SDL_VIDEO_VULKAN
+    device->Vulkan_LoadLibrary = Switch_Vulkan_LoadLibrary;
+    device->Vulkan_UnloadLibrary = Switch_Vulkan_UnloadLibrary;
+    device->Vulkan_GetInstanceExtensions = Switch_Vulkan_GetInstanceExtensions;
+    device->Vulkan_CreateSurface = Switch_Vulkan_CreateSurface;
+    device->Vulkan_DestroySurface = Switch_Vulkan_DestroySurface;
+#endif
 
     device->StartTextInput = SWITCH_StartTextInput;
     device->StopTextInput = SWITCH_StopTextInput;
