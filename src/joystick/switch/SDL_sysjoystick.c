@@ -23,6 +23,7 @@
 #if SDL_JOYSTICK_SWITCH
 
 #include "../SDL_sysjoystick.h"
+#include "../SDL_joystick_c.h"
 
 #include <switch.h>
 
@@ -42,6 +43,21 @@ typedef struct SWITCHJoystickState
 } SWITCHJoystickState;
 
 static SWITCHJoystickState state[JOYSTICK_COUNT];
+
+// Instance IDs SDL assigned to the published pads (0 = not published)
+static SDL_JoystickID instance_ids[JOYSTICK_COUNT];
+
+// Per-device data: which pad (HidNpadIdType No1..No8) a device is
+struct SDL_JoystickDeviceData
+{
+    int index;
+};
+
+// Per-open-joystick data
+struct joystick_hwdata
+{
+    int index;
+};
 
 static const HidNpadButton pad_mapping_default[] = {
     HidNpadButton_A, HidNpadButton_B, HidNpadButton_X, HidNpadButton_Y,
@@ -81,12 +97,6 @@ static const HidNpadButton pad_mapping_right_joy[] = {
     BIT(31), BIT(31), BIT(31), BIT(31)
 };
 
-/* Function to perform the mapping from device index to the instance id for this index */
-static SDL_JoystickID SWITCH_JoystickGetDeviceInstanceID(int device_index)
-{
-    return (SDL_JoystickID)(device_index + 1);
-}
-
 static void SWITCH_UpdateControllerSupport(Uint64 timestamp, bool handheld)
 {
     if (!handheld) {
@@ -99,7 +109,7 @@ static void SWITCH_UpdateControllerSupport(Uint64 timestamp, bool handheld)
 
     // update pads states
     for (int i = 0; i < JOYSTICK_COUNT; i++) {
-        SDL_Joystick *joy = SDL_GetJoystickFromID(SWITCH_JoystickGetDeviceInstanceID(i));
+        SDL_Joystick *joy = instance_ids[i] ? SDL_GetJoystickFromID(instance_ids[i]) : NULL;
         if (joy) {
             padUpdate(&state[i].pad);
             state[i].pad_type = state[i].pad_type_prev = hidGetNpadDeviceType((HidNpadIdType)i);
@@ -131,9 +141,25 @@ static void SWITCH_UpdateControllerSupport(Uint64 timestamp, bool handheld)
     }
 }
 
-/* Function to scan the system for joysticks.
- * It should return 0, or -1 on an unrecoverable fatal error.
- */
+static bool SWITCH_AddJoystick(int index)
+{
+    const char *name = "Switch Controller";
+
+    SDL_JoystickDevice *device = SDL_CreateJoystickDevice(&SDL_SWITCH_JoystickDriver, sizeof(SDL_JoystickDeviceData));
+    if (!device) {
+        return false;
+    }
+    device->internal = (SDL_JoystickDeviceData *)(device + 1);
+    device->internal->index = index;
+    device->name = SDL_strdup(name);
+    // the GUID is just the name for now
+    device->guid = SDL_CreateJoystickGUIDForName(name);
+
+    instance_ids[index] = SDL_AddJoystickDevice(device);
+    return true;
+}
+
+/* Function to scan the system for joysticks. */
 static bool SWITCH_JoystickInit(void)
 {
     padConfigureInput(JOYSTICK_COUNT, HidNpadStyleSet_NpadStandard);
@@ -175,70 +201,28 @@ static bool SWITCH_JoystickInit(void)
     }
 
     for (int i = 0; i < JOYSTICK_COUNT; ++i) {
-        SDL_PrivateJoystickAdded(SWITCH_JoystickGetDeviceInstanceID(i));
+        if (!SWITCH_AddJoystick(i)) {
+            return false;
+        }
     }
 
     return true;
 }
 
-static int SWITCH_JoystickGetCount(void)
-{
-    return JOYSTICK_COUNT;
-}
-
-static void SWITCH_JoystickDetect(void)
-{
-}
-
-static bool SWITCH_JoystickIsDevicePresent(Uint16 vendor_id, Uint16 product_id, Uint16 version, const char *name)
-{
-    // We don't override any other drivers
-    return false;
-}
-
-/* Function to get the device-dependent name of a joystick */
-static const char *SWITCH_JoystickGetDeviceName(int device_index)
-{
-    return "Switch Controller";
-}
-
-static const char *SWITCH_JoystickGetDevicePath(int index)
-{
-    return NULL;
-}
-
-static int SWITCH_JoystickGetDeviceSteamVirtualGamepadSlot(int device_index)
-{
-    return -1;
-}
-
-static int SWITCH_JoystickGetDevicePlayerIndex(int device_index)
-{
-    return -1;
-}
-
-static void SWITCH_JoystickSetDevicePlayerIndex(int device_index, int player_index)
-{
-}
-
-static SDL_GUID SWITCH_JoystickGetDeviceGUID(int device_index)
-{
-    /* the GUID is just the name for now */
-    const char *name = SWITCH_JoystickGetDeviceName(device_index);
-    return SDL_CreateJoystickGUIDForName(name);
-}
-
 /* Function to open a joystick for use.
-   The joystick to open is specified by the device index.
    This should fill the nbuttons and naxes fields of the joystick structure.
-   It returns 0, or -1 if there is an error.
  */
-static bool SWITCH_JoystickOpen(SDL_Joystick *joystick, int device_index)
+static bool SWITCH_JoystickOpen(SDL_Joystick *joystick, SDL_JoystickDevice *device)
 {
+    joystick->hwdata = (struct joystick_hwdata *)SDL_calloc(1, sizeof(*joystick->hwdata));
+    if (!joystick->hwdata) {
+        return false;
+    }
+    joystick->hwdata->index = device->internal->index;
+
     joystick->nbuttons = sizeof(pad_mapping_default) / sizeof(*pad_mapping_default);
     joystick->naxes = 4;
     joystick->nhats = 0;
-    joystick->instance_id = SWITCH_JoystickGetDeviceInstanceID(device_index);
 
     SDL_SetBooleanProperty(SDL_GetJoystickProperties(joystick), SDL_PROP_JOYSTICK_CAP_RUMBLE_BOOLEAN, true);
 
@@ -247,7 +231,7 @@ static bool SWITCH_JoystickOpen(SDL_Joystick *joystick, int device_index)
 
 static bool SWITCH_JoystickRumble(SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
 {
-    int index = joystick->instance_id - 1;
+    int index = joystick->hwdata->index;
 
     state[index].vibrationValues.amp_low =
         state[index].vibrationValues.amp_high = low_frequency_rumble == 0 ? 0.0f : 320.0f;
@@ -291,7 +275,7 @@ static void SWITCH_JoystickUpdate(SDL_Joystick *joystick)
     Uint64 timestamp = SDL_GetTicksNS();
 
     u64 diff;
-    int index = joystick->instance_id - 1;
+    int index = joystick->hwdata->index;
 
     if (index >= JOYSTICK_COUNT || SDL_TextInputActive(SDL_GetKeyboardFocus())) {
         return;
@@ -351,17 +335,18 @@ static void SWITCH_JoystickUpdate(SDL_Joystick *joystick)
 /* Function to close a joystick after use */
 static void SWITCH_JoystickClose(SDL_Joystick *joystick)
 {
+    SDL_free(joystick->hwdata);
+    joystick->hwdata = NULL;
 }
 
-/* Function to perform any system-specific joystick related cleanup */
+/* Function to perform any system-specific joystick related cleanup
+   (the published devices themselves are removed by the joystick core) */
 static void SWITCH_JoystickQuit(void)
 {
-    for (int i = 0; i < JOYSTICK_COUNT; ++i) {
-        SDL_PrivateJoystickRemoved(SWITCH_JoystickGetDeviceInstanceID(i));
-    }
+    SDL_zeroa(instance_ids);
 }
 
-static bool SWITCH_JoystickGetGamepadMapping(int device_index, SDL_GamepadMapping *out)
+static bool SWITCH_JoystickGetGamepadMapping(SDL_JoystickDevice *device, SDL_GamepadMapping *out)
 {
     // clang-format off
     *out = (SDL_GamepadMapping){
@@ -418,16 +403,7 @@ static bool SWITCH_JoystickGetGamepadMapping(int device_index, SDL_GamepadMappin
 
 SDL_JoystickDriver SDL_SWITCH_JoystickDriver = {
     .Init = SWITCH_JoystickInit,
-    .GetCount = SWITCH_JoystickGetCount,
-    .Detect = SWITCH_JoystickDetect,
-    .IsDevicePresent = SWITCH_JoystickIsDevicePresent,
-    .GetDeviceName = SWITCH_JoystickGetDeviceName,
-    .GetDevicePath = SWITCH_JoystickGetDevicePath,
-    .GetDeviceSteamVirtualGamepadSlot = SWITCH_JoystickGetDeviceSteamVirtualGamepadSlot,
-    .GetDevicePlayerIndex = SWITCH_JoystickGetDevicePlayerIndex,
-    .SetDevicePlayerIndex = SWITCH_JoystickSetDevicePlayerIndex,
-    .GetDeviceGUID = SWITCH_JoystickGetDeviceGUID,
-    .GetDeviceInstanceID = SWITCH_JoystickGetDeviceInstanceID,
+    .GetGamepadMapping = SWITCH_JoystickGetGamepadMapping,
 
     .Open = SWITCH_JoystickOpen,
 
@@ -441,8 +417,6 @@ SDL_JoystickDriver SDL_SWITCH_JoystickDriver = {
     .Update = SWITCH_JoystickUpdate,
     .Close = SWITCH_JoystickClose,
     .Quit = SWITCH_JoystickQuit,
-
-    .GetGamepadMapping = SWITCH_JoystickGetGamepadMapping,
 };
 
 #endif /* SDL_JOYSTICK_SWITCH */

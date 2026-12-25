@@ -30,10 +30,9 @@ extern "C" {
 typedef enum
 {
     SHADER_SOLID,
+    SHADER_SOLID_PQ,
     SHADER_RGB,
-    SHADER_RGB_YUV,
     SHADER_ADVANCED,
-    SHADER_ADVANCED_YUV,
     NUM_SHADERS
 } VULKAN_Shader;
 
