@@ -36,7 +36,7 @@ class JobSpec:
     more_hard_deps: bool = False
 
 JOB_SPECS = {
-    "switch": JobSpec(name="Nintendo Switch", os=JobOs.UbuntuLatest, platform=SdlPlatform.Switch, artifact="SDL-switch", container="devkitpro/devkita64:latest", ),
+    "switch": JobSpec(name="Nintendo Switch", priority=True, os=JobOs.UbuntuLatest, platform=SdlPlatform.Switch, artifact="SDL-switch", container="devkitpro/devkita64:latest", ),
 }
 
 class StaticLibType(Enum):
@@ -97,6 +97,7 @@ class JobDetails:
     setup_gage_sdk_path: str = ""
     binutils_strings: str = "strings"
     ctest_args: str = ""
+    allow_failure: bool = False
 
     def to_workflow(self, enable_artifacts: bool) -> dict[str, str|bool]:
         data = {
@@ -108,6 +109,7 @@ class JobDetails:
             "platform": self.platform,
             "artifact": self.artifact,
             "enable-artifacts": enable_artifacts,
+            "allow-failure": self.allow_failure,
             "shell": self.shell,
             "apt-packages": my_shlex_join(self.apt_packages),
             "test-pkg-config": self.test_pkg_config,

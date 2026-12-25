@@ -66,6 +66,8 @@ jobs:
       platforms: ${{ needs.controller.outputs.platforms-level1 }}
   level2:
     needs: [controller, level1]
+    # The Switch is the only platform here, and it's in level 1: an empty matrix is an error.
+    if: ${{ needs.controller.outputs.platforms-others != '[]' }}
     uses: './.github/workflows/generic.yml'
     with:
       platforms: ${{ needs.controller.outputs.platforms-others }}
